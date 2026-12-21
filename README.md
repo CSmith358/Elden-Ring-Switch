@@ -8,7 +8,7 @@ Switch Elden Ring between Vanilla and Seamless Co-op on Linux (Steam + Proton).
 - bash; zenity is optional (error pop-ups)
 
 ## Install
-    git clone https://github.com/YOUR_USERNAME/er-switch
+    git clone [https://github.com/CSmith358/Elden-Ring-Switch.git]
     cd er-switch
     bash install.sh
 
