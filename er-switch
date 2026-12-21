@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Usage: er-switch [vanilla|modded]   (no argument = play current version)
+# find the Steam library that holds Elden Ring (native or Flatpak Steam)
+LIB=""; STEAM=(steam)
+for root in "$HOME/.steam/steam" "$HOME/.local/share/Steam" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
+  [ -d "$root/steamapps" ] || continue
+  while IFS= read -r lib; do
+    if [ -d "$lib/steamapps/common/ELDEN RING/Game" ]; then LIB="$lib"; break; fi
+  done < <(echo "$root"; sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"/\1/p' "$root/steamapps/libraryfolders.vdf" 2>/dev/null)
+  if [ -n "$LIB" ]; then
+    [[ $root == *com.valvesoftware.Steam* ]] && STEAM=(flatpak run com.valvesoftware.Steam)
+    break
+  fi
+done
+GAME="$LIB/steamapps/common/ELDEN RING/Game"
+STASH="$HOME/EldenRing_mods_backup"
+MODS=(dinput8.dll mod_loader_config.ini mod_loader_log.txt mods SeamlessCoop ersc_launcher.exe)
+EXE=start_protected_game.exe
+
+die() { echo "$1" >&2; command -v zenity >/dev/null && zenity --error --text="$1"; exit 1; }
+
+# no argument = play whichever version was picked last
+mode="${1:-$(cat "$STASH/.mode" 2>/dev/null)}"
+if [ -z "$mode" ]; then
+  [ -f "$STASH/ersc_launcher.exe" ] && mode=vanilla || mode=modded
+fi
+[[ $mode == vanilla || $mode == modded ]] || die "Usage: er-switch [vanilla|modded]"
+
+mkdir -p "$STASH"
+# ignore repeat clicks while a launch is already in progress
+exec 9>"$STASH/.lock"
+flock -n 9 || exit 0
+
+[ -n "$LIB" ] || die "Elden Ring was not found in any Steam library."
+cd "$GAME" || die "Game folder not found"
+pgrep -f 'eldenring\.exe' >/dev/null && die "Elden Ring is already running. Close it first."
+
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+# is the current launcher our Seamless copy (and not Steam's real one)?
+ours() {
+  [ -f "$EXE" ] || return 1
+  [ "$(sum "$EXE")" = "$(cat "$STASH/.installed" 2>/dev/null)" ] && return 0
+  [ -f ersc_launcher.exe ] && cmp -s "$EXE" ersc_launcher.exe
+}
+
+# carry your save over when changing versions (vanilla = .sl2, coop = .co2)
+SAVES="$LIB/steamapps/compatdata/1245620/pfx/drive_c/users/steamuser/AppData/Roaming/EldenRing"
+# true if the save has at least one character in it (10 slot flags)
+has_chars() {
+  [ -f "$1" ] && [ "$(head -c 4 "$1")" = BND4 ] &&
+    [ -n "$(dd if="$1" bs=1 skip=$((0x1901D04)) count=10 2>/dev/null | tr -d '\0')" ]
+}
+prev=$(cat "$STASH/.mode" 2>/dev/null)
+if [ -n "$prev" ] && [ "$prev" != "$mode" ]; then
+  # Seamless lets you rename its save extension, so read it
+  ext=$(sed -n 's/^save_file_extension[[:space:]]*=[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' \
+    SeamlessCoop/ersc_settings.ini "$STASH/SeamlessCoop/ersc_settings.ini" 2>/dev/null | head -n 1)
+  ext=${ext:-co2}
+  from=sl2; to=$ext; [ "$prev" = modded ] && { from=$ext; to=sl2; }
+  for d in "$SAVES"/*/; do
+    has_chars "$d/ER0000.$from" || continue   # never copy a blank save
+    bak="$STASH/saves/$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$bak" && cp -p "$d"ER0000.* "$bak/" || die "Save backup failed. Nothing changed."
+    cp -p "$d/ER0000.$from" "$d/ER0000.$to" || die "Save copy failed. Backup is in $bak"
+  done
+fi
+
+if [ "$mode" = vanilla ]; then
+  if ours; then
+    [ -f "$EXE.orig" ] || die "Real launcher is missing. Verify game files in Steam."
+    mv -f "$EXE.orig" "$EXE"
+  else
+    rm -f "$EXE.orig"   # Steam already restored the real one; old backup is stale
+  fi
+  for f in "${MODS[@]}"; do
+    if [ -e "$f" ]; then rm -rf "${STASH:?}/$f"; mv "$f" "$STASH/"; fi
+  done
+else
+  for f in "${MODS[@]}"; do
+    if [ -e "$STASH/$f" ] && [ ! -e "$f" ]; then mv "$STASH/$f" .; fi
+  done
+  [ -f ersc_launcher.exe ] || die "ersc_launcher.exe not found. Reinstall Seamless Co-op."
+  # a real launcher (first run, or after a Steam update) gets backed up fresh
+  ours || mv -f "$EXE" "$EXE.orig"
+  cp -f ersc_launcher.exe "$EXE"
+  sum "$EXE" > "$STASH/.installed"
+fi
+
+echo "$mode" > "$STASH/.mode"
+
+# show the current version in the icon's name
+label=Vanilla; [ "$mode" = modded ] && label=Coop
+other=modded; [ "$mode" = modded ] && other=vanilla   # right-click offers only this
+for d in "$HOME/.local/share/applications/er-switch.desktop" "$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")/er-switch.desktop"; do
+  [ -f "$d" ] || continue
+  text=$(sed -e "0,/^Name=/s/^Name=.*/Name=Elden Ring ($label)/" -e "s/^Actions=.*/Actions=$other;/" "$d") && printf '%s\n' "$text" > "$d"
+done
+
+# starts Steam if it's closed, and keeps it alive after this script exits
+setsid -f "${STEAM[@]}" steam://rungameid/1245620 >/dev/null 2>&1 9>&-
+sleep 20   # hold the lock so a second click can't queue another launch
