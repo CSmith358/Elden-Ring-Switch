@@ -3,9 +3,11 @@
 Switch Elden Ring between Vanilla and Seamless Co-op on Linux (Steam + Proton).
 Adds a desktop icon that launches the current version, and a switch that changes versions in the right click menu. 
 
-![Elden Ring (Coop) icon](er-switch-icon.png)
+<p>
+  <img src="er-switch-icon.png" alt="Elden Ring (Coop) icon" height="250">
+  <img src="er-switch-menu-highlighted.png" alt="Right-click menu with Switch to Vanilla highlighted" height="250">
+</p>
 
-![Right-click menu with Switch to Vanilla highlighted](er-switch-menu-highlighted.png)
 ## Requirements
 - Elden Ring on Steam
 - [Seamless Co-op](https://www.nexusmods.com/eldenring/mods/510) already installed in the game folder
