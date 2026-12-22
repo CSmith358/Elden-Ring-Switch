@@ -96,6 +96,16 @@ for d in "$HOME/.local/share/applications/er-switch.desktop" "$(xdg-user-dir DES
   text=$(sed -e "0,/^Name=/s/^Name=.*/Name=Elden Ring ($label)/" -e "s/^Actions=.*/Actions=$other;/" "$d") && printf '%s\n' "$text" > "$d"
 done
 
-# starts Steam if it's closed, and keeps it alive after this script exits
-setsid -f "${STEAM[@]}" steam://rungameid/1245620 >/dev/null 2>&1 9>&-
+# Coop goes through Mod Engine 3 if you have a profile that loads Seamless,
+# so the other mods in that profile (e.g. Map for Goblins) load too
+ME3=$(command -v me3 || echo "$HOME/.local/bin/me3")
+PROFILE="${ER_ME3_PROFILE:-eldenring-default}"
+if [ "$mode" = modded ] && [ -x "$ME3" ] &&
+   grep -qi 'ersc\.dll' "$HOME/.config/me3/profiles/$PROFILE.me3" 2>/dev/null; then
+  pgrep -x steam >/dev/null || { setsid -f "${STEAM[@]}" -silent >/dev/null 2>&1 9>&-; sleep 20; }
+  setsid -f "$ME3" launch --game eldenring --profile "$PROFILE" >"$STASH/me3.log" 2>&1 9>&-
+else
+  # starts Steam if it's closed, and keeps it alive after this script exits
+  setsid -f "${STEAM[@]}" steam://rungameid/1245620 >/dev/null 2>&1 9>&-
+fi
 sleep 20   # hold the lock so a second click can't queue another launch
