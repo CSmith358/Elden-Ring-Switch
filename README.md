@@ -3,6 +3,8 @@
 Switch Elden Ring between Vanilla and Seamless Co-op on Linux (Steam + Proton).
 Adds a desktop icon that launches the current version, and a switch that changes versions in the right click menu. 
 
+  If you have an me3 profile named `eldenring-default` that loads Seamless Co-op, Coop launches through it, so its other mods load too.
+
 <p>
   <img src="er-switch-icon.png" alt="Elden Ring (Coop) icon" height="250">
   <img src="er-switch-menu-highlighted.png" alt="Right-click menu with Switch to Vanilla highlighted" height="250">
@@ -12,7 +14,6 @@ Adds a desktop icon that launches the current version, and a switch that changes
 - Elden Ring on Steam
 - [Seamless Co-op](https://www.nexusmods.com/eldenring/mods/510) already installed in the game folder
 - bash; zenity is optional (error pop-ups)
-
 ## Install
     git clone https://github.com/CSmith358/Elden-Ring-Switch.git
     cd Elden-Ring-Switch
